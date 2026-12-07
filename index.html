@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Note Listener</title>
+<style>
+body{margin:0;font:18px system-ui;background:#111;color:#eee;padding:20px}
+button{font-size:20px;padding:12px 20px;margin:4px;border-radius:10px;border:0}
+#now{font-size:96px;font-weight:800;margin:12px 0}
+#log{font-family:monospace;font-size:20px;line-height:1.6;word-wrap:break-word}
+</style></head><body>
+<h1>🎹 Note Listener</h1>
+<button id="start">Start listening</button><button id="copy">Copy notes</button><button id="clear">Clear</button>
+<div id="now">–</div><div id="status">Tap Start, then Allow the microphone.</div><div id="log"></div>
+<script>{
+let notes=[];const N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const $=id=>document.getElementById(id);
+const toNote=f=>{const m=Math.round(12*Math.log2(f/440))+69;return N[m%12]+(Math.floor(m/12)-1)};
+function ac(b,sr){let r=0;for(const v of b)r+=v*v;if(Math.sqrt(r/b.length)<0.015)return -1;
+const n=b.length,c=new Float32Array(n/2);for(let l=0;l<n/2;l++){let s=0;for(let i=0;i<n-l;i++)s+=b[i]*b[i+l];c[l]=s}
+let d=0;while(d<n/2-1&&c[d]>c[d+1])d++;let best=-1,bv=0;for(let l=d;l<n/2;l++)if(c[l]>bv){bv=c[l];best=l}
+return best<1||bv<c[0]*0.5?-1:sr/best}
+const show=()=>{$('log').textContent=notes.join(' ')};
+$('clear').onclick=()=>{notes=[];show()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(notes.join(' '));$('status').textContent='Copied!'}catch(e){$('status').textContent='Copy failed, select the notes by hand.'}};
+$('start').onclick=async()=>{try{
+ const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ const ctx=new AudioContext();await ctx.resume();const an=ctx.createAnalyser();an.fftSize=2048;ctx.createMediaStreamSource(s).connect(an);
+ const b=new Float32Array(an.fftSize);let cand=null,cnt=0,last=null,quiet=0;$('status').textContent='Listening…';
+ setInterval(()=>{an.getFloatTimeDomainData(b);const f=ac(b,ctx.sampleRate);
+  if(f<50||f>2100){if(++quiet>4)last=null;cand=null;cnt=0;return}
+  quiet=0;const n=toNote(f);if(n===cand)cnt++;else{cand=n;cnt=1}
+  if(cnt===3&&n!==last){last=n;notes.push(n);$('now').textContent=n;show()}},30);
+}catch(e){$('status').textContent='Mic error: '+e.message}};
+}</script></body></html>
